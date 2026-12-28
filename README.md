@@ -35,6 +35,18 @@ After preparing the game the app removes the Windows files. If a new version of 
 - Performance numbers, hours in Steam.
 - Once a day the launcher looks here for a new version and offers to open its page. This can be turned off in Settings.
 
+## The second screen
+
+| Map | Stats |
+|---|---|
+| ![Map](screens/map.png) | ![Stats](screens/stats.png) |
+
+The first screen at `1280x960 (4:3)`:
+
+![The game in 4:3](screens/picture43.png)
+
+The pictures show the game's own art and texts, which belong to its makers.
+
 ## Known limits
 
 - Tested on one device only, the AYN Thor. Others may work or not.
@@ -46,7 +58,7 @@ After preparing the game the app removes the Windows files. If a new version of 
 
 The game was built with GameMaker's native compiler, so its scripts are 32-bit x86 machine code inside the exe. The translator (`translator/build_obj32.py` and its neighbours, run by a Python inside the app) turns that code into an ARM64 object file. LLD links it with the engine library that you provide and with the code in `runtime/`. The game's data files are used as they are, except for one shader that Android's compiler does not accept.
 
-`port/port32.json` and the constants in the translator say at which address of the exe each engine function is, and what it is called. They were found by comparing the exe with GameMaker's own libraries. They hold no code, text or art of the game.
+`port/port32.json` and the constants in the translator say at which address of the exe each engine function is, and what it is called. They were found by comparing the exe with GameMaker's own libraries. They hold no code, text or art of the game. The only art here is in the screenshots above.
 
 See [BUILDING.md](BUILDING.md) to build the APK yourself. [WD Recomp](https://github.com/Ma73r1ck/WD-DS-Recomp) does the same for Well Dweller.
 
