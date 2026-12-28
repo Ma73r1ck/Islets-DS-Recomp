@@ -101,6 +101,8 @@ void YYCatchGMLException(const YYGMLException &e);
 bool gm_xbox();                                  // gm_input32.cpp
 
 static const char *prompt(const char *s) {
+    if (!strcmp(s, "1440x900")) return "1440x1080 (4:3)";    // two entries of the list of resolutions (gm_aspect32.cpp)
+    if (!strcmp(s, "1600x900")) return "1280x960 (4:3)";
     if (gm_xbox()) return s;
     if (!strcmp(s, "s_controls_gui")) return "s_controls_gui3";
     if (!strcmp(s, "[s_controls_gui,0][s_controls_gui,1][s_controls_gui,2][s_controls_gui,3]"))
@@ -108,7 +110,10 @@ static const char *prompt(const char *s) {
     return s;
 }
 
+void gm_aspect_start(void *table, int count);    // gm_aspect32.cpp
+
 void InitLLVM(SLLVMVars *v) {
+    gm_aspect_start(gm_game.gml, gm_game.functions);
     std::set_terminate(gm_error);
     for (int i = 0; i < gm_game.strings; i++) YYSetString(gm_game.text[i].value, prompt(gm_game.text[i].text));
     v->wad = nullptr;

@@ -3,7 +3,7 @@
 Usage: python -I make_launcher32.py [--test] [--public] [--online] [--repo=owner/name] [--toolchain= --kit= --host= --objects= --work= --key=]
 --test: a second app, com.Ma73r1ck.isletsrecomp.test, next to the real one. --public: no debugging access.
 --repo: where the app looks for its updates on GitHub; without it, it does not look.
-Needs gm_rt.o, gm_input32.o and gm_bottom32.o in --objects, and a kit with Python, LLD and the system stubs for the device (pack_kit32.py).
+Needs gm_rt.o, gm_input32.o, gm_bottom32.o and gm_aspect32.o in --objects, and a kit with Python, LLD and the system stubs for the device (pack_kit32.py).
 build.py gives all the folders; without them the ones of the project this was made in are used. Gradle works offline unless --online.
 """
 import hashlib
@@ -66,7 +66,7 @@ def tools(to):
     libs = NDK / "sysroot/usr/lib/aarch64-linux-android/26"
     own = {"tools/%s.py" % n: find(n + ".py") for n in ("build_obj32", "workers", "xlate32", "exe", "x64_to_arm64")}
     own |= {"an/port32.json": find("port32.json"), "lld/lib/libiconv.so": stub}
-    own |= {"sys/" + n: OBJ / n for n in ("gm_rt.o", "gm_input32.o", "gm_bottom32.o")}
+    own |= {"sys/" + n: OBJ / n for n in ("gm_rt.o", "gm_input32.o", "gm_bottom32.o", "gm_aspect32.o")}
     own |= {"sys/lib%s.so" % n: libs / ("lib%s.so" % n) for n in ("GLESv2", "GLESv1_CM", "OpenSLES")}
     with zipfile.ZipFile(KIT / "tools.zip") as old, zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         put = lambda n, b: z.writestr(zipfile.ZipInfo(n, DATE), b, zipfile.ZIP_DEFLATED)

@@ -43,6 +43,7 @@ public final class GameActivity extends Activity {
         getWindow().setDecorFitsSystemWindows(false);
         view = new GameView(this);
         setContentView(view);
+        Shape.fit(this, view);
         gmport.steam.ScreenPad.attach(this);
         gmport.steam.Stats.attach(this);
         view.go();

@@ -22,79 +22,9 @@
 #include <vector>
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "gmport", "second screen: " __VA_ARGS__)
-
-// ---- the engine's functions by name; game thread only ----
-struct CInstance;
-struct RValue { union { double real; void *ptr; long long i64; int i32; }; int flags, kind; };
-bool Code_Function_Find(const char *, int *);
-void Code_Function_GET_the_function(int, const char **, void **, int *);
-void YYCreateString(RValue *, const char *);
-CInstance *YYGML_FindInstance(int);
-struct YYRValue : RValue {};
-YYRValue &YYGML_CallMethod(CInstance *, CInstance *, YYRValue &, int, const YYRValue &, YYRValue **);
-bool GV_CurrentTime(CInstance *, int, RValue *);         // the variable current_time
-class Graphics { public: static void Flush(); };
-extern "C" void gm_free_rvalue(RValue *);                // gm_rt.cpp
+#include "gm_engine32.h"
 
 namespace {
-struct Val : RValue {                                    // owns its text or array
-    Val() { i64 = 0; flags = 0; kind = 5; }
-    Val(double v) { real = v; flags = 0; kind = 0; }
-    Val(int v) : Val(static_cast<double>(v)) {}
-    Val(const char *s) : Val() { YYCreateString(this, s); }
-    Val(Val &&o) { static_cast<RValue &>(*this) = o; o.kind = 5; o.i64 = 0; }
-    Val &operator=(Val &&o) { if (this != &o) { drop(); static_cast<RValue &>(*this) = o; o.kind = 5; o.i64 = 0; } return *this; }
-    Val(const Val &) = delete;
-    ~Val() { drop(); }
-    void drop() { int k = kind & 0xFFFFFF; if (k == 1 || k == 2) gm_free_rvalue(this); kind = 5; i64 = 0; }
-    int type() const { return kind & 0xFFFFFF; }
-    bool is_text() const { return type() == 1 && ptr; }
-    bool is_array() const { return type() == 2; }
-    bool nothing() const { return type() == 5 || type() == 12; }
-    const char *text() const { return is_text() && *static_cast<const char **>(ptr) ? *static_cast<const char **>(ptr) : ""; }
-    double number(double other = 0) const {
-        switch (type()) {
-            case 0: case 13: return real;
-            case 7: return i32;
-            case 10: return static_cast<double>(i64);
-            case 15: return static_cast<double>(i64 & 0xFFFFFFFF);
-            default: return other;
-        }
-    }
-};
-typedef void (*Builtin)(RValue &, CInstance *, CInstance *, int, RValue *);
-CInstance *self_;                                        // whom the functions run for: o_Persistent_Game_Control
-
-struct Fn {                                              // one engine function, found on first use
-    const char *name; Builtin f = nullptr; bool looked = false;
-    explicit Fn(const char *n) : name(n) {}
-    template <class... A> Val operator()(A &&...a) {
-        if (!looked) {
-            looked = true;
-            int id = -1, n = 0; const char *s = nullptr; void *p = nullptr;
-            if (Code_Function_Find(name, &id) && id >= 0) { Code_Function_GET_the_function(id, &s, &p, &n); f = reinterpret_cast<Builtin>(p); }
-            if (!f) LOG("the engine has no %s", name);
-        }
-        Val r;
-        RValue v[sizeof...(a) + 1] = {static_cast<const RValue &>(a)...};   // borrowed: a keeps them
-        if (f) f(r, self_, self_, sizeof...(a), v);
-        return r;
-    }
-};
-#define FN(n) static Fn n(#n);
-FN(asset_get_index) FN(instance_find) FN(instance_exists) FN(variable_global_get) FN(variable_instance_get) FN(variable_struct_get)
-FN(array_get) FN(array_length) FN(ds_exists) FN(ds_map_find_first) FN(ds_map_find_next) FN(ds_map_find_value) FN(script_execute)
-FN(surface_create) FN(surface_exists) FN(surface_free) FN(surface_set_target) FN(surface_reset_target) FN(surface_get_target)
-FN(draw_clear_alpha) FN(draw_surface_ext) FN(draw_sprite_ext) FN(draw_sprite_part_ext) FN(draw_rectangle)
-FN(draw_text_transformed) FN(draw_text_ext_transformed) FN(string_width) FN(string_height_ext)
-FN(draw_set_font) FN(draw_get_font) FN(draw_set_colour) FN(draw_get_colour) FN(draw_set_alpha) FN(draw_get_alpha)
-FN(draw_set_halign) FN(draw_get_halign) FN(draw_set_valign) FN(draw_get_valign)
-FN(gpu_get_texfilter) FN(gpu_set_texfilter) FN(gpu_get_blendmode_src) FN(gpu_get_blendmode_dest) FN(gpu_set_blendmode_ext)
-FN(sprite_get_width) FN(sprite_get_height) FN(sprite_get_xoffset) FN(sprite_get_yoffset)
-#undef FN
-typedef Val V;
-Val global(const char *n) { return variable_global_get(V(n)); }
-
 // ---- the window ----
 struct Touch { int action, id; float x, y; };            // 0 down, 1 move, 2 up, 3 all gone
 std::mutex lock;
@@ -327,18 +257,27 @@ void draw_chart() {
     drawn = h; drawn_at = ms();
 }
 
-// A cell is one screen of the room, 1920 by 1080; oMapPlayerTracker rounds the player's place down to it.
+// A cell is one screen of the room, 1920 by 1080. oMapPlayerTracker gives the cell of the player's middle, kept inside
+// the room, while the mark shows the feet: a part of a cell added to that number jumped a whole cell near an edge. So
+// the place is counted here from the same start of the room, and it stays while there is no player (a pause, a door).
 void place(double cx, double cy) {
-    static Val o = asset_get_index(V("oPlayer"));
-    double fx = 0.5, fy = 0.5;
-    Val p = instance_find(o, V(0));
-    if (p.number(-1) >= 0) {
-        Val x = variable_instance_get(p, V("x")), y = variable_instance_get(p, V("bbox_bottom"));
-        if (y.nothing()) y = variable_instance_get(p, V("y"));
-        fx = x.number() / 1920; fy = y.number() / 1080;
-        fx -= floor(fx); fy -= floor(fy);
+    static Val o = asset_get_index(V("oPlayer")), tracker = asset_get_index(V("oMapPlayerTracker"));
+    static double old_x, old_y;                          // the cell the last place was found in
+    Val p = instance_find(o, V(0)), t = instance_find(tracker, V(0));
+    if (p.number(-1) < 0) {
+        if (cx != old_x || cy != old_y) { at_x = cx + 0.5; at_y = cy + 0.5; old_x = cx; old_y = cy; }
+        return;
     }
-    at_x = cx + fx; at_y = cy + fy;
+    Val x = variable_instance_get(p, V("x")), y = variable_instance_get(p, V("bbox_bottom"));
+    if (y.nothing()) y = variable_instance_get(p, V("y"));
+    double fx = x.number() / 1920, fy = y.number() / 1080;
+    if (t.number(-1) >= 0) {
+        double w = variable_instance_get(t, V("array_width")).number(), h = variable_instance_get(t, V("array_height")).number(),
+            nx = variable_instance_get(t, V("startx")).number(-9) + fmin(w - 0.01, fmax(0, fx)), ny = variable_instance_get(t, V("starty")).number(-9) + fmin(h - 0.01, fmax(0, fy));
+        if (fabs(nx - cx - 0.5) < 1 && fabs(ny - cy - 0.5) < 1) { at_x = nx; at_y = ny; old_x = cx; old_y = cy; return; }
+    }
+    if (cx == old_x && cy == old_y) return;              // a room is being changed: not yet
+    at_x = cx + fx - floor(fx); at_y = cy + fy - floor(fy); old_x = cx; old_y = cy;
 }
 
 struct View { double x, y, k; };                         // the point of the map in the middle, and the size
@@ -605,9 +544,11 @@ JNIEXPORT void JNICALL Java_gmport_BottomScreen_nativeTouch(JNIEnv *, jclass, ji
     if (queued < 128) queue_[queued++] = {action, id, x, y};
 }
 
+void gm_aspect_step();                                   // gm_aspect32.cpp
 void __real__Z13IO_Start_Stepv();
 void __wrap__Z13IO_Start_Stepv() {                       // linked with --wrap: link32.ps1 and Builder.java
     __real__Z13IO_Start_Stepv();
+    gm_aspect_step();
     step();
 }
 }

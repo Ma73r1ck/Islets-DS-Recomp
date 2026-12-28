@@ -30,6 +30,7 @@ After preparing the game the app removes the Windows files. If a new version of 
 
 - The island's map with your place, the portals and your marks on the second screen of two-screen devices, and a page with the character's statistics and upgrades.
 - Steam Cloud saves. Nothing is sent or replaced without asking you.
+- A 4:3 picture, chosen in the game itself: Options, resolution, `1440x1080 (4:3)` or `1280x960 (4:3)`. It shows more of the world above and below instead of cutting the sides.
 - On-screen controls for devices without a gamepad, Xbox or Nintendo button layout with matching prompts.
 - Performance numbers, hours in Steam.
 - Once a day the launcher looks here for a new version and offers to open its page. This can be turned off in Settings.

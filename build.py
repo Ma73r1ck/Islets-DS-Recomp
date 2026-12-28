@@ -46,9 +46,9 @@ shutil.copyfile(rt / "libclang_rt.builtins-aarch64-android.a", host / "sys/built
 shutil.copyfile(rt / "aarch64/libunwind.a", host / "sys/libunwind.a")
 
 # 3. Our own code that is linked into the game
-with cf.ThreadPoolExecutor(3) as ex:
+with cf.ThreadPoolExecutor(4) as ex:
     list(ex.map(lambda n: run(clang / "clang++.exe", "--target=aarch64-linux-android26", "-O2", "-fPIC", "-std=c++17", "-c",
-                              here / "runtime" / (n + ".cpp"), "-o", work / (n + ".o")), ("gm_rt", "gm_input32", "gm_bottom32")))
+                              here / "runtime" / (n + ".cpp"), "-o", work / (n + ".o")), ("gm_rt", "gm_input32", "gm_bottom32", "gm_aspect32")))
 
 # 4. Pack, then the APK
 py = [sys.executable, "-I"]

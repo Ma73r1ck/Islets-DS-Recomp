@@ -124,6 +124,7 @@ public final class GameView extends GLSurfaceView implements GLSurfaceView.Rende
             if (r == 0) { over = true; Log.i("yoyo", "the game has ended"); activity.runOnUiThread(activity::finish); return; }
             if (r == 2) { started = false; return; }             // game_restart of the whole engine
         } while (!RunnerJNILib.canFlip());
+        Shape.follow(activity, this);
     }
 
     // ---- a finger is not a mouse: it would be an attack ----
