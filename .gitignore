@@ -1,0 +1,20 @@
+/build/
+/toolchain/
+__pycache__/
+.gradle/
+local.properties
+
+# never publish: keys, the engine, the game, saves
+*.keystore
+*.jks
+*.a
+*.so
+*.o
+*.apk
+*.exe
+*.win
+*.droid
+*.sav
+translation_*.ini
+*.png
+!/screens/*.png
