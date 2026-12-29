@@ -105,7 +105,7 @@ final class Builder {
             a.add(fresh.getPath());
             a.add("sys/crtbegin_so.o");
             a.add(obj.getPath());
-            a.addAll(Arrays.asList(("sys/gm_rt.o sys/gm_input32.o sys/gm_bottom32.o sys/gm_aspect32.o --wrap=_Z23TranslateGamepadButtonMii --wrap=_Z13IO_Start_Stepv "
+            a.addAll(Arrays.asList(("sys/gm_rt.o sys/gm_input32.o sys/gm_bottom32.o sys/gm_aspect32.o --wrap=_Z13IO_Start_Stepv "
                     + "--wrap=_Z12Function_AddPKcPFvR6RValueP9CInstanceS4_iPS1_Eib --wrap=_ZN7CCamera5BeginEv --wrap=_ZN7CCamera3EndEv "
                     + "--wrap=_Z12UpdateCamerafffffP7CCamera --wrap=_Z20YYGML_draw_rectangleffffb --wrap=_Z21YYGML_draw_sprite_extP9CInstanceiifffffif "
                     + "--wrap=_Z24YYGML_surface_set_targeti --wrap=_Z26YYGML_surface_reset_targetv --wrap=_Z13Perform_EventP9CInstanceS0_ii "

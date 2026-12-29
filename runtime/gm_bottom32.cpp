@@ -545,9 +545,11 @@ JNIEXPORT void JNICALL Java_gmport_BottomScreen_nativeTouch(JNIEnv *, jclass, ji
 }
 
 void gm_aspect_step();                                   // gm_aspect32.cpp
+void gm_pads_step();                                     // gm_input32.cpp
 void __real__Z13IO_Start_Stepv();
 void __wrap__Z13IO_Start_Stepv() {                       // linked with --wrap: link32.ps1 and Builder.java
     __real__Z13IO_Start_Stepv();
+    gm_pads_step();
     gm_aspect_step();
     step();
 }

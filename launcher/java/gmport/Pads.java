@@ -12,8 +12,13 @@ import java.util.List;
 public final class Pads {
     private Pads() {}
 
+    /**
+     * The engine takes six axes: both sticks, then the left and the right trigger, and knows the triggers by nothing else.
+     * So every pad is given six. What a pad lacks stays at rest; a trigger that is only a button moves its axis.
+     */
+    static final int AXES = 6, LEFT = 4, RIGHT = 5;
     private static final class Pad {
-        final List<InputDevice.MotionRange> sticks = new ArrayList<>();
+        final List<List<InputDevice.MotionRange>> axes = new ArrayList<>();
         boolean hat;
     }
     private static final SparseArray<Pad> pads = new SparseArray<>();
@@ -32,9 +37,46 @@ public final class Pads {
                 || (s & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD;
     }
 
-    /** The brake (left) comes before the gas (right), though Android numbers them the other way round. */
-    private static int place(int axis) {
-        return axis == MotionEvent.AXIS_GAS ? MotionEvent.AXIS_BRAKE : axis == MotionEvent.AXIS_BRAKE ? MotionEvent.AXIS_GAS : axis;
+    private static InputDevice.MotionRange range(InputDevice d, int axis) {
+        for (InputDevice.MotionRange r : d.getMotionRanges())
+            if (r.getAxis() == axis && (r.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0 && r.getRange() > 0) return r;
+        return null;
+    }
+
+    private static List<InputDevice.MotionRange> ranges(InputDevice d, int... axes) {
+        List<InputDevice.MotionRange> l = new ArrayList<>();
+        for (int a : axes) { InputDevice.MotionRange r = range(d, a); if (r != null) l.add(r); }
+        return l;
+    }
+
+    /** Which of the device's axes is which of the engine's six. */
+    private static Pad read(InputDevice d) {
+        Pad p = new Pad();
+        p.hat = range(d, MotionEvent.AXIS_HAT_X) != null && range(d, MotionEvent.AXIS_HAT_Y) != null;
+        List<InputDevice.MotionRange> left = ranges(d, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE), right = ranges(d, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS);
+        InputDevice.MotionRange z = range(d, MotionEvent.AXIS_Z), rz = range(d, MotionEvent.AXIS_RZ);
+        boolean second = range(d, MotionEvent.AXIS_RX) != null && range(d, MotionEvent.AXIS_RY) != null;
+        // Z and RZ are the right stick, unless there is another one and they cannot go below zero: then they are the triggers.
+        boolean triggers = second && left.isEmpty() && right.isEmpty() && z != null && rz != null && z.getMin() >= 0 && rz.getMin() >= 0;
+        if (triggers) { left = ranges(d, MotionEvent.AXIS_Z); right = ranges(d, MotionEvent.AXIS_RZ); }
+        boolean first = z != null && rz != null && !triggers;
+        p.axes.add(ranges(d, MotionEvent.AXIS_X));
+        p.axes.add(ranges(d, MotionEvent.AXIS_Y));
+        p.axes.add(ranges(d, first ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX));
+        p.axes.add(ranges(d, first ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY));
+        p.axes.add(left);
+        p.axes.add(right);
+        return p;
+    }
+
+    /**
+     * Tells the engine about a pad. Its description begins with the vendor, which the native part reads back from the
+     * GUID to choose the pictures of the buttons. An axis not heard of yet counts as its middle, for a trigger that
+     * would be "pressed", so say at once where each one rests.
+     */
+    public static void add(int id, String name, String about, int vendor, int product, boolean hat, int mask) {
+        RunnerJNILib.onGPDeviceAdded(id, name, String.format(java.util.Locale.ROOT, "%04x%04x %s", vendor, product, about), product, vendor, AXES, hat ? 1 : 0, mask | GUIDE);
+        for (int i = 0; i < AXES; i++) RunnerJNILib.onGPNativeAxis(id, i, i < LEFT ? 0 : -1);
     }
 
     /** From the engine's thread, about once a second. */
@@ -50,25 +92,17 @@ public final class Pads {
         for (int id : ids) {
             InputDevice d = id < 0 || pads.get(id) != null ? null : InputDevice.getDevice(id);
             if (d == null || !is(d)) continue;
-            Pad p = new Pad();
-            boolean x = false, y = false;
-            for (InputDevice.MotionRange r : d.getMotionRanges()) {
-                if ((r.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) == 0) continue;
-                if (r.getAxis() == MotionEvent.AXIS_HAT_X) x = true;
-                else if (r.getAxis() == MotionEvent.AXIS_HAT_Y) y = true;
-                else p.sticks.add(r);
-            }
-            p.hat = x && y;
-            p.sticks.sort((a, b) -> place(a.getAxis()) - place(b.getAxis()));
+            Pad p = read(d);
             int[] codes = new int[BITS.length];
             for (int i = 0; i < codes.length; i++) codes[i] = BITS[i][0];
             boolean[] has = d.hasKeys(codes);
-            int mask = GUIDE;
+            int mask = 0;
             for (int i = 0; i < codes.length; i++) if (has[i]) mask |= 1 << BITS[i][1];
             pads.put(id, p);
             String about = d.getDescriptor() == null || d.getDescriptor().isEmpty() ? d.getName() : d.getDescriptor();
-            RunnerJNILib.onGPDeviceAdded(id, d.getName(), about, d.getProductId(), d.getVendorId(), p.sticks.size(), p.hat ? 1 : 0, mask);
-            android.util.Log.i("yoyo", String.format(java.util.Locale.ROOT, "GAMEPAD :: %d %s %04x:%04x buttons %x, %d axes, %d hats", id, d.getName(), d.getVendorId(), d.getProductId(), mask, p.sticks.size(), p.hat ? 1 : 0));
+            add(id, d.getName(), about, d.getVendorId(), d.getProductId(), p.hat, mask);
+            android.util.Log.i("yoyo", String.format(java.util.Locale.ROOT, "GAMEPAD :: %d %s %04x:%04x buttons %x, %d axes, triggers %s, %d hats", id, d.getName(), d.getVendorId(), d.getProductId(), mask,
+                    d.getMotionRanges().size(), p.axes.get(LEFT).isEmpty() ? "are buttons" : "are axes", p.hat ? 1 : 0));
         }
         gmport.steam.ScreenPad.poll();
     }
@@ -85,9 +119,13 @@ public final class Pads {
      * is said to have the guide button, and SELECT (minus) is sent as that one. Checked by check_pad32.py.
      */
     public static final int GUIDE = 1 << 5;
-    public static void button(int id, int code, boolean down) {
+    public static synchronized void button(int id, int code, boolean down) {
         int c = code == KeyEvent.KEYCODE_BUTTON_SELECT ? KeyEvent.KEYCODE_BUTTON_MODE : code;
         if (down) RunnerJNILib.onGPKeyDown(id, c); else RunnerJNILib.onGPKeyUp(id, c);
+        int axis = code == KeyEvent.KEYCODE_BUTTON_L2 ? LEFT : code == KeyEvent.KEYCODE_BUTTON_R2 ? RIGHT : -1;
+        if (axis < 0) return;
+        Pad p = pads.get(id);
+        if (p == null || p.axes.get(axis).isEmpty()) RunnerJNILib.onGPNativeAxis(id, axis, down ? 1 : -1);
     }
 
     /** True if the event came from a gamepad's sticks. */
@@ -96,9 +134,10 @@ public final class Pads {
         Pad p = pads.get(e.getDeviceId());
         gmport.steam.ScreenPad.real();
         if (p == null || e.getActionMasked() != MotionEvent.ACTION_MOVE) return true;
-        for (int i = 0; i < p.sticks.size(); i++) {              // every axis runs from -1 to 1, triggers too
-            InputDevice.MotionRange r = p.sticks.get(i);
-            RunnerJNILib.onGPNativeAxis(e.getDeviceId(), i, 2 * (e.getAxisValue(r.getAxis()) - r.getMin()) / r.getRange() - 1);
+        for (int i = 0; i < AXES; i++) {                         // every axis runs from -1 to 1, triggers too
+            float most = -2;
+            for (InputDevice.MotionRange r : p.axes.get(i)) most = Math.max(most, 2 * (e.getAxisValue(r.getAxis()) - r.getMin()) / r.getRange() - 1);
+            if (most > -2) RunnerJNILib.onGPNativeAxis(e.getDeviceId(), i, most);
         }
         if (p.hat) RunnerJNILib.onGPNativeHat(e.getDeviceId(), 0, Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)), Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y)));
         return true;

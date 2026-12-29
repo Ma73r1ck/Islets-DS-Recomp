@@ -95,19 +95,29 @@ void YYCatchGMLException(const YYGMLException &e);
     abort();
 }
 
-// Button prompts: the game has its own Nintendo set, s_controls_gui3 (B, Y, X, A, L, R, ZL, ZR, -, +), but
-// picks it only when global.version is "switch", which changes much more than pictures. Give its name
-// wherever the game names the Xbox set; the frames have the same order (bottom, left, top, right).
-bool gm_xbox();                                  // gm_input32.cpp
-
-static const char *prompt(const char *s) {
-    if (!strcmp(s, "1440x900")) return "1440x1080 (4:3)";    // two entries of the list of resolutions (gm_aspect32.cpp)
+static const char *renamed(const char *s) {              // two entries of the list of resolutions (gm_aspect32.cpp)
+    if (!strcmp(s, "1440x900")) return "1440x1080 (4:3)";
     if (!strcmp(s, "1600x900")) return "1280x960 (4:3)";
-    if (gm_xbox()) return s;
-    if (!strcmp(s, "s_controls_gui")) return "s_controls_gui3";
-    if (!strcmp(s, "[s_controls_gui,0][s_controls_gui,1][s_controls_gui,2][s_controls_gui,3]"))
-        return "[s_controls_gui3,0][s_controls_gui3,1][s_controls_gui3,2][s_controls_gui3,3]";
     return s;
+}
+
+// Button pictures. The game has three sets: s_controls_gui (Xbox), s_controls_gui2 (PlayStation) and s_controls_gui3
+// (Nintendo), but takes the third only when global.version is "switch", which changes much more than pictures. So the
+// texts by which it names the first set are exchanged for another set's. The frames have the same order in all three.
+static const char *const sets[][3] = {
+    {"s_controls_gui", "s_controls_gui2", "s_controls_gui3"},
+    {"[s_controls_gui,0][s_controls_gui,1][s_controls_gui,2][s_controls_gui,3]",
+     "[s_controls_gui2,0][s_controls_gui2,1][s_controls_gui2,2][s_controls_gui2,3]",
+     "[s_controls_gui3,0][s_controls_gui3,1][s_controls_gui3,2][s_controls_gui3,3]"}};
+
+void gm_prompts(int kind) {                              // 0 Xbox, 1 PlayStation, 2 Nintendo; between two steps only
+    static YYRValue text[2][3];                          // each keeps its text for good, so the game's constants can share it
+    static bool made;
+    for (int i = 0; i < 6 && !made; i++) YYSetString(&text[i / 3][i % 3], sets[i / 3][i % 3]);
+    made = true;
+    for (int i = 0; i < gm_game.strings; i++)
+        for (int k = 0; k < 2; k++)
+            if (!strcmp(gm_game.text[i].text, sets[k][0])) *gm_game.text[i].value = text[k][kind];
 }
 
 void gm_aspect_start(void *table, int count);    // gm_aspect32.cpp
@@ -115,7 +125,7 @@ void gm_aspect_start(void *table, int count);    // gm_aspect32.cpp
 void InitLLVM(SLLVMVars *v) {
     gm_aspect_start(gm_game.gml, gm_game.functions);
     std::set_terminate(gm_error);
-    for (int i = 0; i < gm_game.strings; i++) YYSetString(gm_game.text[i].value, prompt(gm_game.text[i].text));
+    for (int i = 0; i < gm_game.strings; i++) YYSetString(gm_game.text[i].value, renamed(gm_game.text[i].text));
     v->wad = nullptr;
     v->wad_length = gm_game.wad_length;
     v->globals = v->instances = gm_game.variables;

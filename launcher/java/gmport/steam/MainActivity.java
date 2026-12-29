@@ -85,7 +85,6 @@ public final class MainActivity extends Activity implements Steam.Screen {
         super.onCreate(s);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Journal.open(getFilesDir(), this::showLog);
-        ScreenPad.firstTime(this);
         steam = new Steam(getApplicationContext(), this);
         builder = new Builder(getApplicationContext(), this);
         LinearLayout row = new LinearLayout(this);
@@ -422,12 +421,6 @@ public final class MainActivity extends Activity implements Steam.Screen {
             line("On-screen controls", "For a phone without a gamepad. Disappears once a real button is pressed.", touch, () -> {
                 try { if (pad.exists()) pad.delete(); else pad.createNewFile(); } catch (java.io.IOException e) { Journal.add("pad.on: " + e); }
                 touch.setChecked(pad.exists());
-            });
-            java.io.File letters = ScreenPad.xbox(MainActivity.this);
-            android.widget.Switch xbox = toggle(letters.exists());
-            line("Xbox buttons", "A at the bottom, B on the right, in the game and on the screen. Off: Nintendo, B at the bottom.", xbox, () -> {
-                try { if (letters.exists()) letters.delete(); else letters.createNewFile(); } catch (java.io.IOException e) { Journal.add("xbox.on: " + e); }
-                xbox.setChecked(letters.exists());
             });
             java.io.File none = gmport.BottomScreen.off(MainActivity.this);
             android.widget.Switch map = toggle(!none.exists());

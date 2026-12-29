@@ -15,9 +15,8 @@ import com.yoyogames.runner.RunnerJNILib;
 import java.io.File;
 
 /**
- * Buttons drawn over the game, for a phone. To the engine they are one more gamepad, the same kind as the
- * AYN Thor's, so the game's own prompts name these very letters (Nintendo's or Xbox's). Disappears when a real gamepad is used
- * and comes back at a touch.
+ * Buttons drawn over the game, for a phone. To the engine they are one more gamepad, an Xbox one, so the game's own
+ * prompts name these very letters. Disappears when a real gamepad is used and comes back at a touch.
  */
 @SuppressLint("ViewConstructor")
 public final class ScreenPad extends View {
@@ -27,17 +26,6 @@ public final class ScreenPad extends View {
     private static ScreenPad shown;
 
     static File flag(android.content.Context c) { return new File(c.getFilesDir(), "pad.on"); }
-
-    /** Xbox letters if this file exists, else Nintendo ones; the game reads it too (gm_input32.cpp). */
-    static File xbox(android.content.Context c) { return new File(c.getFilesDir(), "xbox.on"); }
-
-    /** Until the user chooses: Nintendo on an AYN device, where the letters are printed that way, Xbox elsewhere. */
-    static void firstTime(android.content.Context c) {
-        if (L.prefs(c).contains("letters")) return;
-        try { if (!"AYN".equalsIgnoreCase(android.os.Build.MANUFACTURER)) xbox(c).createNewFile(); }
-        catch (java.io.IOException e) { Journal.add("xbox.on: " + e); }
-        L.prefs(c).edit().putString("letters", "set").apply();
-    }
 
     /** After every setContentView of the game's screen. */
     public static void attach(Activity a) {
@@ -53,7 +41,7 @@ public final class ScreenPad extends View {
         if (!wanted || added) return;
         added = true;
         // The mask lists A B X Y, back, start, both sticks' buttons, L, R, the d-pad and both triggers, as Gamepad.java does.
-        RunnerJNILib.onGPDeviceAdded(ID, "Xbox Wireless Controller", "islets screen pad", 0x028E, 0x045E, 4, 1, 0x1FFDF | gmport.Pads.GUIDE);
+        gmport.Pads.add(ID, "Xbox Wireless Controller", "islets screen pad", 0x045E, 0x028E, true, 0x1FFDF);
         android.util.Log.i("yoyo", "GAMEPAD :: on the screen");
     }
 
@@ -67,12 +55,12 @@ public final class ScreenPad extends View {
         Key(String n, int c) { name = n; code = c; }
         boolean round() { return w == h; }
     }
-    private Key[] keys = {
-        new Key("B", KeyEvent.KEYCODE_BUTTON_B), new Key("A", KeyEvent.KEYCODE_BUTTON_A),
-        new Key("Y", KeyEvent.KEYCODE_BUTTON_Y), new Key("X", KeyEvent.KEYCODE_BUTTON_X),
-        new Key("L", KeyEvent.KEYCODE_BUTTON_L1), new Key("ZL", KeyEvent.KEYCODE_BUTTON_L2),
-        new Key("R", KeyEvent.KEYCODE_BUTTON_R1), new Key("ZR", KeyEvent.KEYCODE_BUTTON_R2),
-        new Key("\u2212", KeyEvent.KEYCODE_BUTTON_SELECT), new Key("+", KeyEvent.KEYCODE_BUTTON_START)};
+    private final Key[] keys = {
+        new Key("A", KeyEvent.KEYCODE_BUTTON_A), new Key("B", KeyEvent.KEYCODE_BUTTON_B),
+        new Key("X", KeyEvent.KEYCODE_BUTTON_X), new Key("Y", KeyEvent.KEYCODE_BUTTON_Y),
+        new Key("LB", KeyEvent.KEYCODE_BUTTON_L1), new Key("LT", KeyEvent.KEYCODE_BUTTON_L2),
+        new Key("RB", KeyEvent.KEYCODE_BUTTON_R1), new Key("RT", KeyEvent.KEYCODE_BUTTON_R2),
+        new Key("\u29C9", KeyEvent.KEYCODE_BUTTON_SELECT), new Key("\u2261", KeyEvent.KEYCODE_BUTTON_START)};
     private static final class Stick { float x, y, r, dx, dy; int finger = -1; final int axis; Stick(int a) { axis = a; } }
     private final Stick[] sticks = {new Stick(0), new Stick(2)};
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -81,12 +69,6 @@ public final class ScreenPad extends View {
 
     private ScreenPad(Activity a) {
         super(a);
-        if (xbox(a).exists()) keys = new Key[] {
-            new Key("A", KeyEvent.KEYCODE_BUTTON_A), new Key("B", KeyEvent.KEYCODE_BUTTON_B),
-            new Key("X", KeyEvent.KEYCODE_BUTTON_X), new Key("Y", KeyEvent.KEYCODE_BUTTON_Y),
-            new Key("LB", KeyEvent.KEYCODE_BUTTON_L1), new Key("LT", KeyEvent.KEYCODE_BUTTON_L2),
-            new Key("RB", KeyEvent.KEYCODE_BUTTON_R1), new Key("RT", KeyEvent.KEYCODE_BUTTON_R2),
-            new Key("\u29C9", KeyEvent.KEYCODE_BUTTON_SELECT), new Key("\u2261", KeyEvent.KEYCODE_BUTTON_START)};
         setFocusable(false);
         p.setTypeface(Typeface.SERIF);
         p.setTextAlign(Paint.Align.CENTER);
